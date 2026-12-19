@@ -20,8 +20,8 @@ Feature: Checks through the metrics server's API
     And the expression "webship_test_build_info" should return a series with the label "version=\"1.0.0\""
 
   Scenario: A rate needs a few scrapes
-    When I wait until the expression "job:webship_test_requests:rate1m{job=\"webship-exporter\"}" is above 0
-    Then the expression "sum(rate(webship_test_requests_total{job=\"webship-exporter\"}[1m]))" should be above 1
+    When I wait until the expression "sum(rate(webship_test_requests_total{job=\"webship-exporter\"}[1m]))" is above 1
+    Then the expression "job:webship_test_requests:rate1m{job=\"webship-exporter\"}" should be above 0
 
   Scenario: Targets and alerts as the server reports them
     Then the pool "webship-exporter" should have 1 target up

@@ -239,6 +239,8 @@ names must all match, in any order, and the series may have more.
 ## What the server does that a suite meets
 
 - An alert with `for: 1h` turns from pending to firing after an hour: a test server that runs longer shows another state.
+- A rate divides by its whole window: on a server that started less than a window ago it reads low. Wait for it.
+- An alert on a target's health is inactive until the target was scraped once; the build script waits for that.
 - Two jobs that scrape the same target give two series of each metric; select one with its `job` label.
 - The page title is the same on every page; the pages are known by their address.
 - The browser logs the server's 400 answer to an expression that does not parse; that scenario carries `@js-off`.

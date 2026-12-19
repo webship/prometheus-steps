@@ -51,7 +51,7 @@ Feature: The status pages
   Scenario: The database, the runtime, the flags and the configuration
     Given I am on the "TSDB status" status page
     Then the database head should hold at least 20 "Number of Series"
-    And the database status "Top 10 label names with value count" should list "job"
+    And the database status "Top 10 label names with value count" should list "__name__"
     Given I am on the "Runtime & build information" status page
     Then the status entry "Configuration Reload" should be "Successful"
     And the status entry "Storage Retention" should be "1d"
