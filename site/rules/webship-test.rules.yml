@@ -1,0 +1,36 @@
+# The rules of the test server: one alert that fires, one that waits (pending)
+# for an hour before it would fire, one that stays inactive, and a recording
+# rule. They read the made-up exporter's metrics, which never change their
+# gauges, so each alert keeps its state.
+groups:
+  - name: webship-test-alerts
+    rules:
+      - alert: WebshipTestQueueTooLong
+        expr: webship_test_queue_depth{job="webship-exporter", queue="mail"} > 5
+        labels:
+          severity: warning
+        annotations:
+          summary: The mail queue holds {{ $value }} jobs.
+      - alert: WebshipTestQueueGrowing
+        expr: webship_test_queue_depth{job="webship-exporter", queue="reports"} > 1
+        for: 52w
+        labels:
+          severity: info
+        annotations:
+          summary: The reports queue holds {{ $value }} jobs.
+      - alert: WebshipTestExporterDown
+        expr: up{job="webship-exporter"} == 0
+        labels:
+          severity: critical
+        annotations:
+          summary: The made-up exporter does not answer.
+      - alert: WebshipTestTargetMissing
+        expr: up{job="webship-missing"} == 0
+        labels:
+          severity: warning
+        annotations:
+          summary: Nothing answers at {{ $labels.instance }}.
+  - name: webship-test-records
+    rules:
+      - record: job:webship_test_requests:rate1m
+        expr: sum by (job) (rate(webship_test_requests_total[1m]))
