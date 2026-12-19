@@ -1,0 +1,78 @@
+{
+  "name": "@webship-js/prometheus-steps",
+  "version": "2.0.0",
+  "description": "Cucumber step definitions for open-source metrics servers of the Prometheus kind (the web UI and the HTTP API), a pack for webship-js (Playwright and Cucumber): the query page with an expression (the table and the graph, the time range, stacked or not, the result series and their values, empty and failing queries), the alerts and their states (firing, pending, inactive) with the state and text filters and an alert's details, the rules and their health, the targets and their health (up or down, the scrape error), the service discovery (active and dropped targets, their labels), the database (TSDB) status, the runtime and build information, the command-line flags and the configuration, and checks through the server's HTTP API: an expression's value above or below a number, the series it returns, the targets up or down, an alert's state, the server ready. The suite only reads.",
+  "main": "tests/step-definitions/metrics-helpers.js",
+  "files": [
+    "tests/step-definitions/",
+    "tests/features/",
+    "site/",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "assets/logo.svg"
+  ],
+  "scripts": {
+    "test": "cucumber-js --config cucumber.js",
+    "test:dry": "cucumber-js --config cucumber.js --dry-run",
+    "test:examples": "node tests/check-examples.js",
+    "test:paths": "node tests/check-paths.js",
+    "test:must-fail": "node tests/check-must-fail.js",
+    "test:chromium": "BROWSER=chromium cucumber-js --config cucumber.js",
+    "test:firefox": "BROWSER=firefox cucumber-js --config cucumber.js",
+    "test:webkit": "BROWSER=webkit cucumber-js --config cucumber.js",
+    "test:headed": "HEADLESS=false cucumber-js --config cucumber.js",
+    "generate-reports": "generate-reports",
+    "test:fast": "SLOW_MO=0 cucumber-js --config cucumber.js"
+  },
+  "keywords": [
+    "webship-js",
+    "prometheus",
+    "metrics",
+    "monitoring",
+    "promql",
+    "alerts",
+    "alerting",
+    "targets",
+    "service-discovery",
+    "tsdb",
+    "observability",
+    "cucumber",
+    "cucumber-js",
+    "playwright",
+    "bdd",
+    "gherkin",
+    "step-definitions",
+    "e2e-testing"
+  ],
+  "author": "Webship.co",
+  "funding": {
+    "type": "individual",
+    "url": "https://webship.co/sponsor"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/webship/prometheus-steps.git"
+  },
+  "bugs": {
+    "url": "https://github.com/webship/prometheus-steps/issues"
+  },
+  "homepage": "https://github.com/webship/prometheus-steps#readme",
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">= 24.0"
+  },
+  "peerDependencies": {
+    "webship-js": "^2.0.21"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.0",
+    "webship-js": "^2.0.21"
+  },
+  "overrides": {
+    "@cucumber/cucumber": "^12"
+  }
+}
