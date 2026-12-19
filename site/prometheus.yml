@@ -1,0 +1,41 @@
+# The test server of the pack: it scrapes itself, a tiny made-up exporter of
+# the pack (exporter/exporter.mjs) and an address where nothing listens, so the
+# targets page shows targets that are up and one that is down. One target is
+# dropped by relabelling and one comes from a file, for the service discovery
+# page. The rules give one alert of each state (firing, pending, inactive) and
+# one recording rule.
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+  external_labels:
+    site: webship-test
+
+rule_files:
+  - rules/*.yml
+
+scrape_configs:
+  - job_name: self
+    static_configs:
+      - targets: ['127.0.0.1:9090']
+
+  - job_name: webship-exporter
+    static_configs:
+      - targets: ['127.0.0.1:9101', '127.0.0.1:9103']
+        labels:
+          team: webship
+    relabel_configs:
+      # 9103 is dropped here: the service discovery page lists it as dropped.
+      - source_labels: [__address__]
+        regex: '127\.0\.0\.1:9103'
+        action: drop
+
+  - job_name: webship-file
+    file_sd_configs:
+      - files: ['targets/*.json']
+        refresh_interval: 30s
+
+  - job_name: webship-missing
+    scrape_timeout: 2s
+    static_configs:
+      # Nothing listens here: the target is down.
+      - targets: ['127.0.0.1:9102']
