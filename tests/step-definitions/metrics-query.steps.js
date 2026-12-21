@@ -51,8 +51,9 @@ async function runAndWait(world, action) {
  * graph's legend lines), no data, or the server's error.
  */
 async function outcome(page) {
-  const text = h.fold(await shownPanel(page).innerText().catch(() => ''));
-  const alert = h.fold(await page.locator('main [role="alert"]').filter({ hasText: /error/i }).first().innerText().catch(() => ''));
+  // One read of what is there now (allInnerTexts does not wait for an element): it runs inside a wait.
+  const text = h.fold((await shownPanel(page).allInnerTexts())[0]);
+  const alert = h.fold((await page.locator('main [role="alert"]').filter({ hasText: /error/i }).allInnerTexts())[0]);
   if (alert) return { kind: 'error', text: alert };
   if (/Empty query result/i.test(text)) return { kind: 'empty', count: 0, text };
   const m = text.match(/Result series:\s*(\d+)/i);
