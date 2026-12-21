@@ -26,22 +26,22 @@ function shownPanel(page) {
 /** Make sure the query page is shown. */
 async function onQueryPage(world) {
   await h.on(world, '/query');
-  const ok = await h.until(async () => editor(world.page).isVisible(), h.WAIT.element);
+  const ok = await h.until(async () => editor(world.page).isVisible(), h.wait(world));
   if (!ok) throw h.failure(world.page, 'The query page shows no expression field.', { hint: 'The query page is at /query of the metrics server.' });
 }
 
 /** Run something (a click, a key) that sends the query, and wait for the server's answer and the panel's result. */
 async function runAndWait(world, action) {
   const page = world.page;
-  const answer = page.waitForResponse((r) => QUERY_ANSWER.test(r.url()), { timeout: h.WAIT.request }).catch(() => null);
+  const answer = page.waitForResponse((r) => QUERY_ANSWER.test(r.url()), { timeout: h.wait(world, 'request') }).catch(() => null);
   await action();
   const r = await answer;
   if (!r) throw h.failure(page, 'The query was not sent: the server\'s query API was not called.', { hint: 'An empty expression is not sent; check the expression.' });
-  await h.ready(page);
+  await h.ready(page, h.wait(world, 'page'));
   const shown = await h.until(async () => {
     const text = await outcome(page);
     return text.kind ? text : null;
-  }, h.WAIT.element);
+  }, h.wait(world));
   if (!shown) throw h.failure(page, 'The query panel showed no result after the server answered.', { hint: 'It shows "Result series: n", "Empty query result" or the server\'s error.' });
   return shown;
 }
@@ -69,7 +69,7 @@ async function enterExpression(world, expression) {
   const e = editor(world.page);
   await e.click();
   await e.fill(expression);
-  const typed = await h.until(async () => h.same(await e.innerText(), expression), h.WAIT.element);
+  const typed = await h.until(async () => h.same(await e.innerText(), expression), h.wait(world));
   if (!typed) throw h.failure(world.page, `The expression field does not hold "${expression}".`, { found: h.fold(await e.innerText()), hint: 'The field is a code editor; it may complete names as it is typed.' });
 }
 
@@ -94,11 +94,11 @@ async function listedSeries(page) {
 }
 
 /** The row of the table view for a series (every label it names must match), or a failure listing the series shown. */
-async function tableRow(page, series) {
+async function tableRow(page, series, world) {
   const found = await h.until(async () => {
     const l = await listedSeries(page);
     return l.view === 'table' ? l.rows.find((r) => h.seriesMatches(r.series, series)) : null;
-  }, h.WAIT.element);
+  }, h.wait(world));
   if (!found) {
     const l = await listedSeries(page);
     if (l.view !== 'table') throw h.friendly({ message: 'The values of the series are read from the table view, and the query shows another view.', hint: 'Show it first: When I show the "Table" view of the query' });
@@ -233,9 +233,9 @@ When('I show the {string} view of the query', async function (view) {
   const expression = h.fold(await editor(page).innerText());
   if (/^graph$/i.test(view) && expression && addressParam(page, 'expr')) await runAndWait(this, () => tab.click());
   else await tab.click();
-  const shown = await h.until(async () => (await tab.getAttribute('aria-selected')) === 'true', h.WAIT.element);
+  const shown = await h.until(async () => (await tab.getAttribute('aria-selected')) === 'true', h.wait(this));
   if (!shown) throw h.failure(page, `The "${view}" view of the query did not open.`, { hint: 'Its tab should turn aria-selected="true".' });
-  await h.ready(page);
+  await h.ready(page, h.wait(this, 'page'));
 });
 
 /**
@@ -253,7 +253,7 @@ When('I show the {string} view of the query', async function (view) {
 Then('the {string} view of the query should be shown', async function (view) {
   await onQueryPage(this);
   const page = this.page;
-  const ok = await h.until(async () => (await viewTab(page, view).getAttribute('aria-selected').catch(() => null)) === 'true', h.WAIT.element);
+  const ok = await h.until(async () => (await viewTab(page, view).getAttribute('aria-selected').catch(() => null)) === 'true', h.wait(this));
   if (!ok) {
     const selected = await page.locator('main [role="tablist"]').first().locator('[role="tab"][aria-selected="true"]').innerText().catch(() => '');
     throw h.failure(page, `The "${view}" view of the query is not shown; "${h.fold(selected)}" is.`, { hint: `Show it with: When I show the "${view}" view of the query` });
@@ -275,7 +275,7 @@ Then('the {string} view of the query should be shown', async function (view) {
 Then(/^the query should return (at least |at most )?(\d+) series$/, async function (bound, count) {
   const want = Number(count);
   const page = this.page;
-  const o = await h.until(async () => { const x = await outcome(page); return x.kind ? x : null; }, h.WAIT.element);
+  const o = await h.until(async () => { const x = await outcome(page); return x.kind ? x : null; }, h.wait(this));
   if (!o) throw h.friendly({ message: 'The query panel shows no result yet.', hint: 'Run a query first: When I run the expression "up"' });
   if (o.kind === 'error') throw h.failure(page, `The query failed instead of returning series: ${o.text}`, { hint: 'Check the expression.' });
   const b = (bound || '').trim();
@@ -297,7 +297,7 @@ Then(/^the query should return (at least |at most )?(\d+) series$/, async functi
  */
 Then('the query should return no data', async function () {
   const page = this.page;
-  const o = await h.until(async () => { const x = await outcome(page); return x.kind ? x : null; }, h.WAIT.element);
+  const o = await h.until(async () => { const x = await outcome(page); return x.kind ? x : null; }, h.wait(this));
   if (!o) throw h.friendly({ message: 'The query panel shows no result yet.', hint: 'Run a query first: When I run the expression "up"' });
   if (o.kind !== 'empty') throw h.failure(page, `The query returned ${o.kind === 'error' ? `an error (${o.text})` : `${o.count} series`}, not no data.`, { hint: 'An expression with no matching series shows "Empty query result".' });
 });
@@ -316,7 +316,7 @@ Then('the query should return no data', async function () {
  */
 Then('the query should fail with {string}', async function (text) {
   const page = this.page;
-  const o = await h.until(async () => { const x = await outcome(page); return x.kind ? x : null; }, h.WAIT.element);
+  const o = await h.until(async () => { const x = await outcome(page); return x.kind ? x : null; }, h.wait(this));
   if (!o) throw h.friendly({ message: 'The query panel shows no result yet.', hint: 'Run a query first: When I run the expression "sum(up"' });
   if (o.kind !== 'error') throw h.failure(page, `The query did not fail: it returned ${o.kind === 'empty' ? 'no data' : `${o.count} series`}.`, { hint: 'A query that fails shows an alert "Error executing query" with the server\'s error.' });
   if (!h.holds(o.text, text)) throw h.failure(page, `The query failed with another error than "${text}".`, { found: o.text, hint: 'The alert holds the server\'s own error text.' });
@@ -345,7 +345,7 @@ Then(/^the query result should( not)? list the series "((?:[^"\\]|\\.)*)"$/, asy
     if (found) throw h.failure(page, `The query result lists the series ${series}.`, { found: found.series, hint: 'Check the expression and the labels it selects.' });
     return;
   }
-  const found = await h.until(find, h.WAIT.element);
+  const found = await h.until(find, h.wait(this));
   if (!found) {
     const l = await listedSeries(page);
     throw h.failure(page, `The query result lists no series ${series}.`, { found: l.rows.map((r) => r.series).slice(0, 8).join(' | ') || 'no rows', hint: 'A series is written name{label="value", ...}; the labels it names must all match, in any order.' });
@@ -366,7 +366,7 @@ Then(/^the query result should( not)? list the series "((?:[^"\\]|\\.)*)"$/, asy
  */
 Then(/^the series "((?:[^"\\]|\\.)*)" should show the value "([^"]*)"$/, async function (raw, value) {
   const series = raw.replace(/\\"/g, '"');
-  const row = await tableRow(this.page, series);
+  const row = await tableRow(this.page, series, this);
   const same = h.same(row.value, value) || (!Number.isNaN(h.number(value)) && h.number(row.value) === h.number(value));
   if (!same) throw h.failure(this.page, `The series ${series} shows the value ${row.value}, not ${value}.`, { found: row.series, hint: 'The table view shows the value at the evaluation time; run the query first.' });
 });
@@ -385,7 +385,7 @@ Then(/^the series "((?:[^"\\]|\\.)*)" should show the value "([^"]*)"$/, async f
  */
 Then(/^the series "((?:[^"\\]|\\.)*)" should show a value (above|below) (-?\d+(?:\.\d+)?)$/, async function (raw, side, limit) {
   const series = raw.replace(/\\"/g, '"');
-  const row = await tableRow(this.page, series);
+  const row = await tableRow(this.page, series, this);
   const v = h.number(row.value);
   const ok = side === 'above' ? v > Number(limit) : v < Number(limit);
   if (!ok) throw h.failure(this.page, `The series ${series} shows the value ${row.value}, which is not ${side} ${limit}.`, { found: row.series, hint: 'The table view shows the value at the evaluation time; run the query first.' });
@@ -408,7 +408,7 @@ When('I set the graph range to {string}', async function (range) {
   const input = await rangeInput(page);
   await input.fill(range);
   await runAndWait(this, () => input.press('Enter'));
-  const ok = await h.until(async () => addressParam(page, 'range_input') === range, h.WAIT.element);
+  const ok = await h.until(async () => addressParam(page, 'range_input') === range, h.wait(this));
   if (!ok) throw h.failure(page, `The time range of the graph is "${addressParam(page, 'range_input')}", not "${range}".`, { hint: 'The "Range" field takes a duration such as 5m, 1h or 1d.' });
 });
 
@@ -430,7 +430,7 @@ When(/^I (widen|narrow) the graph range$/, async function (how) {
   const before = await input.inputValue();
   const button = shownPanel(page).getByRole('button', { name: how === 'widen' ? 'Increase range' : 'Decrease range' });
   await runAndWait(this, () => button.click());
-  const ok = await h.until(async () => (await input.inputValue()) !== before, h.WAIT.element);
+  const ok = await h.until(async () => (await input.inputValue()) !== before, h.wait(this));
   if (!ok) throw h.failure(page, `The time range of the graph stayed "${before}".`, { hint: 'The buttons "Increase range" and "Decrease range" sit on both sides of the "Range" field.' });
 });
 
@@ -449,7 +449,7 @@ When(/^I (widen|narrow) the graph range$/, async function (how) {
 Then('the graph range should be {string}', async function (range) {
   const page = this.page;
   const input = await rangeInput(page);
-  const ok = await h.until(async () => (await input.inputValue()) === range, h.WAIT.element);
+  const ok = await h.until(async () => (await input.inputValue()) === range, h.wait(this));
   if (!ok) throw h.failure(page, `The time range of the graph is "${await input.inputValue()}", not "${range}".`, { hint: 'The "Range" field of the graph view shows it, and the address keeps it (g0.range_input).' });
 });
 
@@ -470,9 +470,9 @@ When(/^I show the series (stacked|unstacked)$/, async function (mode) {
   await rangeInput(page);
   await shownPanel(page).locator('label').filter({ hasText: h.exactly(mode) }).first().click();
   const want = mode === 'stacked' ? 'stacked' : 'lines';
-  const ok = await h.until(async () => addressParam(page, 'display_mode') === want, h.WAIT.element);
+  const ok = await h.until(async () => addressParam(page, 'display_mode') === want, h.wait(this));
   if (!ok) throw h.failure(page, `The graph did not switch to ${mode}.`, { hint: 'The switch "Unstacked / Stacked" sits beside the time range of the graph view.' });
-  await h.ready(page);
+  await h.ready(page, h.wait(this, 'page'));
 });
 
 /**
@@ -510,7 +510,7 @@ Then(/^the series should be shown (stacked|unstacked)$/, async function (mode) {
 Then('the graph should draw {int} series', async function (count) {
   const page = this.page;
   await rangeInput(page);
-  const ok = await h.until(async () => (await listedSeries(page)).rows.length === count, h.WAIT.element);
+  const ok = await h.until(async () => (await listedSeries(page)).rows.length === count, h.wait(this));
   if (!ok) throw h.failure(page, `The graph draws ${(await listedSeries(page)).rows.length} series, not ${count}.`, { hint: 'Each series of the graph has a line in the legend under it; show the "Graph" view first.' });
 });
 
@@ -529,6 +529,6 @@ Then('the graph should draw {int} series', async function (count) {
 Then(/^the link of the query should hold the expression "((?:[^"\\]|\\.)*)"$/, async function (raw) {
   const expression = raw.replace(/\\"/g, '"');
   const page = this.page;
-  const ok = await h.until(async () => addressParam(page, 'expr') === expression, h.WAIT.element);
+  const ok = await h.until(async () => addressParam(page, 'expr') === expression, h.wait(this));
   if (!ok) throw h.failure(page, `The link of the query holds the expression "${addressParam(page, 'expr') || ''}", not "${expression}".`, { hint: 'The address keeps the expression of the first panel as g0.expr once the query has run.' });
 });

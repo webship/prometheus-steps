@@ -26,7 +26,9 @@ Cucumber-js. The pack covers what a person who runs or watches a service does wi
 
 The web UI is a single-page application. Every step waits for the page's own signals: the loader of the main area, the
 server's answer to a query and the line "Result series: n" (or the error) it shows after it, the state the page writes
-in its address. No step waits on the clock.
+in its address. No step waits on the clock. Each wait has a ceiling from webship-js's `waitBudget`:
+`worldParameters.timeouts.step` (10 s by default) for what a step waits to see, `timeouts.page` (30 s) for a page or an
+answer of the server; `WEBSHIP_WAIT_STEP` and `WEBSHIP_WAIT_PAGE` win.
 
 The suite only reads. A metrics server has no accounts by default, and no step changes the server: the admin API
 (deleting series) is never called.
@@ -117,6 +119,8 @@ worldParameters: {
   // The server answers 400 to an expression that does not parse, which the browser logs; those scenarios carry @js-off.
   javascript: { mode: 'warn', levels: ['error'] },
   launchUrl: process.env.LAUNCH_URL || 'https://prometheussteps.ddev.site',
+  // The ceilings of the waits, in ms (webship-js's waitBudget; WEBSHIP_WAIT_LOOKUP, _STEP and _PAGE win).
+  timeouts: { lookup: 5000, step: 10000, page: 30000 },
   // … webship-js's own parameters (minWaitTime, screenshot …)
 },
 ```

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.1 (2026-12-21)
+
+- Every wait follows the webship-js steps standard (#3): its length comes from webship-js's `waitBudget`
+  (`worldParameters.timeouts.step` and `.page`) instead of times written in the code, the waits for a value use
+  webship-js's `eventually` instead of a loop with a pause, and a page opens through `gotoUrl`. `WAIT` stays exported
+  (deprecated; use `wait(world, kind)`). Every step phrase is unchanged.
+
 ## 2.0.0
 
 - First release: steps for the metrics server's query page (an expression typed and run, the table and graph views,
