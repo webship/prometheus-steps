@@ -114,8 +114,8 @@ When(/^I wait until the expression "((?:[^"\\]|\\.)*)" is (above|below|equal to|
   const ok = await h.until(async () => {
     last = await h.instant(this, expression);
     return last.length && last.every((x) => compare(x.value, how, Number(limit)));
-  }, h.WAIT.page);
-  if (!ok) throw h.failure(this.page, `The expression ${expression} did not become ${how} ${limit} in ${h.WAIT.page / 1000} s: ${listed(last) || 'no data'}.`, { hint: 'The server evaluates the expression on its last scrapes; a rate needs two of them in its window.' });
+  }, h.wait(this, 'page'));
+  if (!ok) throw h.failure(this.page, `The expression ${expression} did not become ${how} ${limit} in ${h.wait(this, 'page') / 1000} s: ${listed(last) || 'no data'}.`, { hint: 'The server evaluates the expression on its last scrapes; a rate needs two of them in its window.' });
 });
 
 /**

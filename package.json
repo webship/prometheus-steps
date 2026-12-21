@@ -1,6 +1,6 @@
 {
   "name": "@webship-js/prometheus-steps",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Cucumber step definitions for open-source metrics servers of the Prometheus kind (the web UI and the HTTP API), a pack for webship-js (Playwright and Cucumber): the query page with an expression (the table and the graph, the time range, stacked or not, the result series and their values, empty and failing queries), the alerts and their states (firing, pending, inactive) with the state and text filters and an alert's details, the rules and their health, the targets and their health (up or down, the scrape error), the service discovery (active and dropped targets, their labels), the database (TSDB) status, the runtime and build information, the command-line flags and the configuration, and checks through the server's HTTP API: an expression's value above or below a number, the series it returns, the targets up or down, an alert's state, the server ready. The suite only reads.",
   "main": "tests/step-definitions/metrics-helpers.js",
   "files": [
@@ -66,11 +66,11 @@
     "node": ">= 24.0"
   },
   "peerDependencies": {
-    "webship-js": "^2.0.21"
+    "webship-js": "^2.0.22"
   },
   "devDependencies": {
     "tsx": "^4.23.0",
-    "webship-js": "^2.0.21"
+    "webship-js": "^2.0.22"
   },
   "overrides": {
     "@cucumber/cucumber": "^12"

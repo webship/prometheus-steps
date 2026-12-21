@@ -16,9 +16,28 @@
 // The suite only reads: no step changes the server (its admin API, such as deleting series, is never called).
 
 const webship = require('webship-js/tests/step-definitions/webship');
+const { getLastResponse } = require('webship-js/tests/step-definitions/response.steps');
 
-// The budgets of the waits (milliseconds): each is a ceiling, not a pause. The step timeout is webship-js's (45 s).
-const WAIT = { element: 10000, request: 20000, page: 30000 };
+// The budgets of the waits: each is a ceiling, not a pause, and each comes from webship-js's waitBudget
+// (WEBSHIP_WAIT_STEP / _PAGE, then worldParameters.timeouts.step / .page, then 10 s / 30 s), kept below the step
+// timeout (45 s). `element`: what a step waits to see after an action; `request` and `page`: a page or an answer of
+// the server.
+const WAIT_KINDS = { element: 'step', request: 'page', page: 'page' };
+
+/** The configured length (ms) of a wait of a kind ("element", "request", "page"), for the World of the step. */
+function wait(world, kind = 'element') {
+  return webship.waitBudget(world, WAIT_KINDS[kind] || kind);
+}
+
+/**
+ * Deprecated: use wait(world, kind), which reads worldParameters.timeouts too. Kept for 2.0.x: the same lengths from
+ * WEBSHIP_WAIT_STEP / _PAGE and webship-js's defaults.
+ */
+const WAIT = {
+  get element() { return wait(undefined, 'element'); },
+  get request() { return wait(undefined, 'request'); },
+  get page() { return wait(undefined, 'page'); },
+};
 
 // The pages of the Status menu: the menu's own names, and their addresses.
 const STATUS_PAGES = {
@@ -54,14 +73,16 @@ function url(world, path) {
   return `${base(world)}${path && path.startsWith('/') ? path : `/${path || ''}`}`;
 }
 
-/** Wait until fn() gives a truthy value (polled every 100 ms within the budget); returns the last value. */
+/**
+ * Wait until fn() gives a truthy value, within the budget (ms; give wait(world, kind)), with webship-js's
+ * `eventually`. Returns that value, or undefined when it did not come in time: the step then fails with what it
+ * read, in its own words. (eventually reads errors of fn() as "not yet", so what it throws is the wait running out.)
+ */
 async function until(fn, budget = WAIT.element) {
-  const end = Date.now() + budget;
-  let value;
-  for (;;) {
-    try { value = await fn(); } catch (e) { value = undefined; }
-    if (value || Date.now() > end) return value;
-    await new Promise((r) => setTimeout(r, 100));
+  try {
+    return await webship.eventually(undefined, fn, (value) => Boolean(value), { timeout: budget });
+  } catch (e) {
+    return undefined;
   }
 }
 
@@ -152,13 +173,12 @@ async function ready(page, budget = WAIT.page) {
 /** Open an address of the server and wait for the web UI to show it. */
 async function go(world, path) {
   const page = world.page;
-  const response = await page.goto(url(world, path), { waitUntil: 'domcontentloaded', timeout: WAIT.page }).catch((e) => {
-    throw failure(page, `The metrics server did not answer at ${url(world, path)}: ${String(e.message || e).split('\n')[0]}`, { hint: 'Check LAUNCH_URL (worldParameters.launchUrl) and that the server runs.' });
-  });
-  if (response && response.status() >= 400) {
-    throw failure(page, `The metrics server answered ${response.status()} at ${url(world, path)}.`, { hint: 'Check the address: the web UI lives at the root of the server.' });
+  await webship.gotoUrl(page, url(world, path));
+  const response = await getLastResponse(world);
+  if (response && response.status >= 400) {
+    throw failure(page, `The metrics server answered ${response.status} at ${url(world, path)}.`, { hint: 'Check the address: the web UI lives at the root of the server.' });
   }
-  await ready(page);
+  await ready(page, wait(world, 'page'));
 }
 
 /** The path of the page the browser shows (no query string). */
@@ -169,7 +189,7 @@ function pathOf(page) {
 /** Make sure the browser shows a page of the server at a path; open it when it does not. */
 async function on(world, path) {
   if (pathOf(world.page) !== path || !world.page.url().startsWith(base(world))) await go(world, path);
-  else await ready(world.page);
+  else await ready(world.page, wait(world, 'page'));
 }
 
 /** The main area's text, white space folded. */
@@ -199,8 +219,8 @@ async function accordionItems(page) {
 }
 
 /** The accordion item of the page with a title, or a failure that lists the titles there. */
-async function accordionItem(page, title, kind) {
-  const found = await until(async () => (await accordionItems(page)).find((i) => same(i.title, title)), WAIT.element);
+async function accordionItem(page, title, kind, world) {
+  const found = await until(async () => (await accordionItems(page)).find((i) => same(i.title, title)), wait(world));
   if (!found) {
     const titles = (await accordionItems(page)).map((i) => i.title);
     throw failure(page, `No ${kind} "${title}" is listed on ${pathOf(page)}; it lists ${quoted(titles)}.`, { hint: `A filter of the page may hide it; the ${kind}s come from the server's configuration.` });
@@ -209,14 +229,14 @@ async function accordionItem(page, title, kind) {
 }
 
 /** Open an accordion item (a closed one is clicked; an open one is left as it is) and return it, open. */
-async function openItem(page, title, kind) {
-  const item = await accordionItem(page, title, kind);
+async function openItem(page, title, kind, world) {
+  const item = await accordionItem(page, title, kind, world);
   if (!item.open) {
     await page.locator('main [data-accordion-control]').nth(item.index).click();
     const opened = await until(async () => {
       const i = (await accordionItems(page)).find((x) => same(x.title, title));
       return i && i.open && i.panel.trim() ? i : null;
-    }, WAIT.element);
+    }, wait(world));
     if (!opened) throw failure(page, `The ${kind} "${title}" did not open.`, { hint: 'Its control should turn aria-expanded="true" and show its panel.' });
     return opened;
   }
@@ -256,8 +276,8 @@ async function ruleGroups(page) {
 }
 
 /** The rule group of the page with a name, or a failure that lists the groups there. */
-async function ruleGroup(page, name) {
-  const found = await until(async () => (await ruleGroups(page)).find((g) => same(g.name, name)), WAIT.element);
+async function ruleGroup(page, name, world) {
+  const found = await until(async () => (await ruleGroups(page)).find((g) => same(g.name, name)), wait(world));
   if (!found) throw failure(page, `No rule group "${name}" is listed on ${pathOf(page)}; it lists ${quoted((await ruleGroups(page)).map((g) => g.name))}.`, { hint: 'The rule groups come from the rule files the configuration names (rule_files); a filter of the page may hide one.' });
   return found;
 }
@@ -270,8 +290,8 @@ async function tableRows(page) {
 }
 
 /** The value of the row of a two-column table whose first cell is a name ("Version", "Number of Series"). */
-async function rowValue(page, name) {
-  const row = await until(async () => (await tableRows(page)).find((r) => r.length >= 2 && same(r[0], name)), WAIT.element);
+async function rowValue(page, name, world) {
+  const row = await until(async () => (await tableRows(page)).find((r) => r.length >= 2 && same(r[0], name)), wait(world));
   return row ? row[1] : undefined;
 }
 
@@ -291,7 +311,7 @@ async function api(world, path, params) {
   const { request } = require('playwright');
   const c = await request.newContext({ baseURL: base(world), ignoreHTTPSErrors: true });
   try {
-    const r = await c.get(path, { params, failOnStatusCode: false, headers: apiHeaders(), timeout: WAIT.request });
+    const r = await c.get(path, { params, failOnStatusCode: false, headers: apiHeaders(), timeout: wait(world, 'request') });
     const text = await r.text();
     let body;
     try { body = text ? JSON.parse(text) : {}; } catch (e) { body = text; }
@@ -334,7 +354,7 @@ function seriesText(metric) {
 }
 
 module.exports = {
-  WAIT, STATUS_PAGES,
+  WAIT, wait, STATUS_PAGES,
   failure, friendly, base, url, until, fold, holds, same, escaped, exactly, quoted, number,
   seriesKey, seriesMatches, seriesText,
   busy, ready, go, on, pathOf, mainText,

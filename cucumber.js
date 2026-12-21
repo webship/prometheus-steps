@@ -75,6 +75,9 @@ module.exports = {
       // A metrics server has no accounts: the users registry is empty. A server behind a proxy that asks for a login
       // takes METRICS_USER and METRICS_PASSWORD (basic auth) for the steps that read its HTTP API.
       users: {},
+      // The ceilings of the waits of the steps, in ms (webship-js's waitBudget; WEBSHIP_WAIT_LOOKUP, _STEP and _PAGE
+      // win): step for what a step waits to see, page for a page or an answer of the server.
+      timeouts: { lookup: 5000, step: 10000, page: 30000 },
       minWaitTime: {
         page: 3000,
         before_scenario: 0,

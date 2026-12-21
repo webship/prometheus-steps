@@ -17,8 +17,8 @@ function statusMenu(page) {
 }
 
 /** The rows of a scrape pool's table, each as its cells' texts (the open card's table). */
-async function poolRows(page, pool) {
-  const item = await h.openItem(page, pool, 'scrape pool');
+async function poolRows(page, pool, world) {
+  const item = await h.openItem(page, pool, 'scrape pool', world);
   return page.evaluate((index) => {
     const control = document.querySelectorAll('main [data-accordion-control]')[index];
     const panel = control && document.getElementById(control.getAttribute('aria-controls'));
@@ -28,8 +28,8 @@ async function poolRows(page, pool) {
 }
 
 /** The row of a scrape pool's table whose first cell holds a target's address ("127.0.0.1:9101", or the whole URL). */
-async function targetRow(page, pool, target) {
-  const rows = await poolRows(page, pool);
+async function targetRow(page, pool, target, world) {
+  const rows = await poolRows(page, pool, world);
   const row = rows.find((r) => h.holds(r[0], target) || h.holds(r.join(' '), `__address__="${target}"`));
   if (!row) throw h.failure(page, `The scrape pool "${pool}" has no target "${target}".`, { found: rows.map((r) => r[0].split(' ')[0]).join(' | ') || 'no targets', hint: 'A target is named by its address (host:port) or its endpoint URL.' });
   return row;
@@ -55,7 +55,7 @@ When('I choose {string} in the Status menu', async function (name) {
   if (!page.url().startsWith(h.base(this))) await h.go(this, '/query');
   await statusMenu(page).click();
   const item = page.getByRole('menuitem', { name: h.exactly(name) });
-  if (!(await h.until(async () => (await item.count()) > 0, h.WAIT.element))) {
+  if (!(await h.until(async () => (await item.count()) > 0, h.wait(this)))) {
     const names = await page.getByRole('menuitem').allInnerTexts();
     await page.keyboard.press('Escape');
     throw h.failure(page, `The Status menu has no item "${name}"; it has ${h.quoted(names)}.`, { hint: 'The Status menu sits in the header, beside "Query" and "Alerts".' });
@@ -63,10 +63,10 @@ When('I choose {string} in the Status menu', async function (name) {
   const href = await item.first().getAttribute('href');
   await item.first().click();
   if (href) {
-    const ok = await h.until(async () => h.pathOf(page) === href.replace(/\/+$/, ''), h.WAIT.element);
+    const ok = await h.until(async () => h.pathOf(page) === href.replace(/\/+$/, ''), h.wait(this));
     if (!ok) throw h.failure(page, `The page "${name}" did not open (${href}).`, { hint: 'A menu item is a link to its page.' });
   }
-  await h.ready(page);
+  await h.ready(page, h.wait(this, 'page'));
 });
 
 /**
@@ -103,7 +103,7 @@ Then('the {string} status page should be shown', async function (name) {
   const page = this.page;
   const key = Object.keys(h.STATUS_PAGES).find((k) => h.same(k, name));
   if (!key) throw h.friendly({ message: `There is no status page "${name}"; the Status menu has ${h.quoted(Object.keys(h.STATUS_PAGES))}.`, hint: 'Use the name the Status menu shows.' });
-  const ok = await h.until(async () => h.pathOf(page) === h.STATUS_PAGES[key] && h.holds(await statusMenu(page).innerText(), key), h.WAIT.element);
+  const ok = await h.until(async () => h.pathOf(page) === h.STATUS_PAGES[key] && h.holds(await statusMenu(page).innerText(), key), h.wait(this));
   if (!ok) throw h.failure(page, `The "${key}" status page is not shown: the page is ${h.pathOf(page)}.`, { hint: 'Each status page has its own address; the header\'s Status menu names the one shown.' });
 });
 
@@ -121,7 +121,7 @@ Then('the {string} status page should be shown', async function (name) {
  */
 Then(/^the target "([^"]*)" of the pool "([^"]*)" should be (up|down)$/, async function (target, pool, health) {
   await h.on(this, '/targets');
-  const row = await targetRow(this.page, pool, target);
+  const row = await targetRow(this.page, pool, target, this);
   const state = (row.join(' ').match(/\b(UP|DOWN|UNKNOWN)\b/) || [null, 'unknown'])[1].toLowerCase();
   if (state !== health) throw h.failure(this.page, `The target "${target}" of the pool "${pool}" is ${state}, not ${health}.`, { found: row.join(' | ').slice(0, 300), hint: 'The State column shows UP or DOWN after the target\'s last scrape.' });
 });
@@ -140,8 +140,8 @@ Then(/^the target "([^"]*)" of the pool "([^"]*)" should be (up|down)$/, async f
  */
 Then('the target {string} of the pool {string} should show the error {string}', async function (target, pool, error) {
   await h.on(this, '/targets');
-  await targetRow(this.page, pool, target);
-  const item = await h.accordionItem(this.page, pool, 'scrape pool');
+  await targetRow(this.page, pool, target, this);
+  const item = await h.accordionItem(this.page, pool, 'scrape pool', this);
   if (!h.holds(item.panel, error)) throw h.failure(this.page, `The target "${target}" of the pool "${pool}" shows no error "${error}".`, { found: (item.panel.match(/Error scraping target[^\n]*/) || ['no error'])[0], hint: 'A target that is down shows "Error scraping target: …" under its row.' });
 });
 
@@ -161,7 +161,7 @@ Then('the target {string} of the pool {string} should show the error {string}', 
 Then('the pool {string} should show {string}', async function (pool, count) {
   const page = this.page;
   if (!['/targets', '/service-discovery'].includes(h.pathOf(page))) throw h.friendly({ message: 'The counts of the pools are on the "Target health" and "Service discovery" pages.', hint: 'Open one first: Given I am on the "Target health" status page' });
-  const item = await h.accordionItem(page, pool, 'scrape pool');
+  const item = await h.accordionItem(page, pool, 'scrape pool', this);
   const found = (item.control.match(/\d+\s*\/\s*\d+(\s*up)?/i) || [''])[0];
   if (!h.same(found, count)) throw h.failure(page, `The pool "${pool}" shows "${h.fold(found)}", not "${count}".`, { hint: 'The card of a pool shows its count beside its name; open the "Target health" or "Service discovery" page first.' });
 });
@@ -181,11 +181,11 @@ Then('the pool {string} should show {string}', async function (pool, count) {
 Then(/^the pool "([^"]*)" should( not)? be listed$/, async function (pool, not) {
   const page = this.page;
   if (not) {
-    const gone = await h.until(async () => !(await h.accordionItems(page)).some((i) => h.same(i.title, pool)), h.WAIT.element);
+    const gone = await h.until(async () => !(await h.accordionItems(page)).some((i) => h.same(i.title, pool)), h.wait(this));
     if (!gone) throw h.failure(page, `The pool "${pool}" is listed on ${h.pathOf(page)}.`, { hint: 'The filters of the page (pool, health, text) hide the pools that do not match.' });
     return;
   }
-  await h.accordionItem(page, pool, 'scrape pool');
+  await h.accordionItem(page, pool, 'scrape pool', this);
 });
 
 /**
@@ -205,15 +205,15 @@ When('I filter the targets by the health {string}', async function (health) {
   const page = this.page;
   await page.getByPlaceholder('Filter by target health').click();
   const option = page.getByRole('option', { name: h.exactly(health) });
-  if (!(await h.until(async () => (await option.count()) > 0, h.WAIT.element))) {
+  if (!(await h.until(async () => (await option.count()) > 0, h.wait(this)))) {
     const names = await page.getByRole('option').allInnerTexts();
     await page.keyboard.press('Escape');
     throw h.failure(page, `The health filter of the targets has no option "${health}"; it has ${h.quoted(names)}.`, { hint: 'The field "Filter by target health" sits above the pools.' });
   }
   await option.first().click();
   await page.keyboard.press('Escape');
-  await h.until(async () => (new URL(page.url()).searchParams.get('health') || '').includes(health.toLowerCase()), h.WAIT.element);
-  await h.ready(page);
+  await h.until(async () => (new URL(page.url()).searchParams.get('health') || '').includes(health.toLowerCase()), h.wait(this));
+  await h.ready(page, h.wait(this, 'page'));
 });
 
 /**
@@ -235,8 +235,8 @@ When(/^I filter the targets by "((?:[^"\\]|\\.)*)"$/, async function (raw) {
   const field = page.getByPlaceholder(/Filter by (endpoint|labels)/i).first();
   if (!(await field.isVisible().catch(() => false))) throw h.failure(page, `The page ${h.pathOf(page)} has no text filter of targets.`, { hint: 'The field "Filter by endpoint or labels" is on the "Target health" and "Service discovery" pages.' });
   await field.fill(text);
-  await h.until(async () => (new URL(page.url()).searchParams.get('search') || '') === text, h.WAIT.element);
-  await h.ready(page);
+  await h.until(async () => (new URL(page.url()).searchParams.get('search') || '') === text, h.wait(this));
+  await h.ready(page, h.wait(this, 'page'));
 });
 
 /**
@@ -256,7 +256,7 @@ Then(/^the target "([^"]*)" of the pool "([^"]*)" should have the label "((?:[^"
   const label = raw.replace(/\\"/g, '"');
   const page = this.page;
   if (!['/targets', '/service-discovery'].includes(h.pathOf(page))) await h.go(this, '/targets');
-  const row = await targetRow(page, pool, target);
+  const row = await targetRow(page, pool, target, this);
   const cells = row.join(' ');
   if (!cells.replace(/\s+/g, '').includes(label.replace(/\s+/g, ''))) throw h.failure(page, `The target "${target}" of the pool "${pool}" has no label ${label}.`, { found: (cells.match(/[\w.]+="[^"]*"/g) || []).join(' ').slice(0, 300), hint: 'The "Target health" page shows the labels after relabelling; the "Service discovery" page shows the discovered ones too.' });
 });
@@ -275,7 +275,7 @@ Then(/^the target "([^"]*)" of the pool "([^"]*)" should have the label "((?:[^"
  */
 Then(/^the pool "([^"]*)" should have (dropped|kept) the target "([^"]*)"$/, async function (pool, what, target) {
   await h.on(this, '/service-discovery');
-  const row = await targetRow(this.page, pool, target);
+  const row = await targetRow(this.page, pool, target, this);
   const dropped = /\bdropped\b/i.test(row.join(' '));
   if ((what === 'dropped') !== dropped) throw h.failure(this.page, `The pool "${pool}" ${dropped ? 'dropped' : 'kept'} the target "${target}"; it was not ${what}.`, { hint: 'The "Service discovery" page marks a target that relabelling dropped as "dropped".' });
 });
@@ -294,7 +294,7 @@ Then(/^the pool "([^"]*)" should have (dropped|kept) the target "([^"]*)"$/, asy
  */
 Then(/^the rule group "([^"]*)" should hold (\d+) rules?$/, async function (name, count) {
   await h.on(this, '/rules');
-  const g = await h.ruleGroup(this.page, name);
+  const g = await h.ruleGroup(this.page, name, this);
   if (g.rules.length !== Number(count)) throw h.failure(this.page, `The rule group "${name}" holds ${g.rules.length} rule${g.rules.length === 1 ? '' : 's'}, not ${count}.`, { found: g.rules.join(', '), hint: 'The rules of a group come from its rule file; the card lists them.' });
 });
 
@@ -312,7 +312,7 @@ Then(/^the rule group "([^"]*)" should hold (\d+) rules?$/, async function (name
  */
 Then('the rule group {string} should come from the file {string}', async function (name, file) {
   if (!['/rules', '/alerts'].includes(h.pathOf(this.page))) await h.go(this, '/rules');
-  const g = await h.ruleGroup(this.page, name);
+  const g = await h.ruleGroup(this.page, name, this);
   if (!h.holds(g.file, file)) throw h.failure(this.page, `The rule group "${name}" comes from "${g.file}", not "${file}".`, { hint: 'The card of a group shows its file under its name; a part of the path is enough.' });
 });
 
@@ -330,7 +330,7 @@ Then('the rule group {string} should come from the file {string}', async functio
  */
 Then(/^the rule "([^"]*)" should be (healthy|failing)$/, async function (name, want) {
   await h.on(this, '/rules');
-  const item = await h.accordionItem(this.page, name, 'rule');
+  const item = await h.accordionItem(this.page, name, 'rule', this);
   const ok = /\bOK\b/.test(item.control);
   if ((want === 'healthy') !== ok) throw h.failure(this.page, `The rule "${name}" is ${ok ? 'healthy' : 'not healthy'}: its badge says "${h.fold(item.control.replace(item.title, ''))}".`, { hint: 'The "Rule health" page shows OK for a rule whose last evaluation worked, and the error otherwise.' });
 });
@@ -350,7 +350,7 @@ Then(/^the rule "([^"]*)" should be (healthy|failing)$/, async function (name, w
  */
 Then('the status entry {string} should be {string}', async function (name, value) {
   const page = this.page;
-  const found = await h.rowValue(page, name);
+  const found = await h.rowValue(page, name, this);
   if (found === undefined) {
     const names = (await h.tableRows(page)).filter((r) => r.length >= 2).map((r) => r[0]).slice(0, 12);
     throw h.failure(page, `The page ${h.pathOf(page)} has no status entry "${name}".`, { found: names.join(' | '), hint: 'The status pages are tables of a name and a value; open the page that shows the entry first.' });
@@ -373,7 +373,7 @@ Then('the status entry {string} should be {string}', async function (name, value
  */
 Then('the database head should hold at least {int} {string}', async function (count, name) {
   await h.on(this, '/tsdb-status');
-  const v = await h.rowValue(this.page, name);
+  const v = await h.rowValue(this.page, name, this);
   if (v === undefined) throw h.failure(this.page, `The "TSDB status" page shows no "${name}".`, { hint: 'Its head table has "Number of Series", "Number of Chunks" and "Number of Label Pairs".' });
   if (Number(v.replace(/[,\s]/g, '')) < count) throw h.failure(this.page, `The database head holds ${v} "${name}", not at least ${count}.`, { hint: 'The "TSDB status" page shows the head\'s numbers in its first table.' });
 });

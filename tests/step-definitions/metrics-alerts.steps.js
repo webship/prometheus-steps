@@ -56,7 +56,7 @@ Given(/^I (?:am on|go to) the alerts page$/, async function () {
  */
 Then(/^the alert "([^"]*)" should be (firing|pending|inactive)$/, async function (name, state) {
   await onAlerts(this);
-  const item = await h.accordionItem(this.page, name, 'alert');
+  const item = await h.accordionItem(this.page, name, 'alert', this);
   const s = stateOf(item);
   if (s.state !== state) throw h.failure(this.page, `The alert "${name}" is ${s.state}, not ${state}.`, { found: item.control, hint: 'The badge beside an alert\'s name shows its state; an inactive alert has none.' });
 });
@@ -75,7 +75,7 @@ Then(/^the alert "([^"]*)" should be (firing|pending|inactive)$/, async function
  */
 Then(/^the alert "([^"]*)" should have (\d+) active instances?$/, async function (name, count) {
   await onAlerts(this);
-  const item = await h.accordionItem(this.page, name, 'alert');
+  const item = await h.accordionItem(this.page, name, 'alert', this);
   const s = stateOf(item);
   if (s.count !== Number(count)) throw h.failure(this.page, `The alert "${name}" has ${s.count} active instance${s.count === 1 ? '' : 's'}, not ${count}.`, { found: item.control, hint: 'An alert has an instance per series its expression returns; the badge counts them.' });
 });
@@ -94,7 +94,7 @@ Then(/^the alert "([^"]*)" should have (\d+) active instances?$/, async function
  */
 Then(/^the rule group "([^"]*)" should count (\d+) (firing|pending|inactive) alerts?$/, async function (name, count, state) {
   await onAlerts(this);
-  const g = await h.ruleGroup(this.page, name);
+  const g = await h.ruleGroup(this.page, name, this);
   const m = g.header.toLowerCase().match(new RegExp(`\\b${state}\\s*\\((\\d+)\\)`));
   const n = m ? Number(m[1]) : 0;
   if (n !== Number(count)) throw h.failure(this.page, `The rule group "${name}" counts ${n} ${state} alert${n === 1 ? '' : 's'}, not ${count}.`, { found: g.header, hint: 'The card of a rule group shows a badge per state with the number of its alerts in it.' });
@@ -116,11 +116,11 @@ Then(/^the alert "([^"]*)" should( not)? be listed$/, async function (name, not)
   await onAlerts(this);
   const page = this.page;
   if (not) {
-    const gone = await h.until(async () => !(await h.accordionItems(page)).some((i) => h.same(i.title, name)), h.WAIT.element);
+    const gone = await h.until(async () => !(await h.accordionItems(page)).some((i) => h.same(i.title, name)), h.wait(this));
     if (!gone) throw h.failure(page, `The alert "${name}" is listed on /alerts.`, { hint: 'The filters of the page (state, text) hide the alerts that do not match.' });
     return;
   }
-  await h.accordionItem(page, name, 'alert');
+  await h.accordionItem(page, name, 'alert', this);
 });
 
 /**
@@ -140,16 +140,16 @@ When('I filter the alerts by the state {string}', async function (state) {
   const page = this.page;
   await page.getByPlaceholder('Filter by rule group state').click();
   const option = page.getByRole('option', { name: new RegExp(`^\\s*${h.escaped(state)}\\s*\\(\\d+\\)\\s*$`, 'i') });
-  if (!(await h.until(async () => (await option.count()) > 0, h.WAIT.element))) {
+  if (!(await h.until(async () => (await option.count()) > 0, h.wait(this)))) {
     const names = await page.getByRole('option').allInnerTexts();
     await page.keyboard.press('Escape');
     throw h.failure(page, `The state filter of the alerts has no option "${state}"; it has ${h.quoted(names.map((n) => n.replace(/\s*\(\d+\)\s*$/, '')))}.`, { hint: 'The field "Filter by rule group state" lists the states with their counts.' });
   }
   await option.first().click();
   await page.keyboard.press('Escape');
-  const ok = await h.until(async () => (new URL(page.url()).searchParams.get('state') || '').split(',').includes(state.toLowerCase()), h.WAIT.element);
+  const ok = await h.until(async () => (new URL(page.url()).searchParams.get('state') || '').split(',').includes(state.toLowerCase()), h.wait(this));
   if (!ok) throw h.failure(page, `The alerts were not filtered by the state "${state}".`, { hint: 'The address keeps the state filter (?state=…).' });
-  await h.ready(page);
+  await h.ready(page, h.wait(this, 'page'));
 });
 
 /**
@@ -171,8 +171,8 @@ When(/^I filter the alerts by "((?:[^"\\]|\\.)*)"$/, async function (raw) {
   const field = page.getByPlaceholder('Filter by rule name or labels');
   if (!(await field.isVisible().catch(() => false))) throw h.failure(page, 'The alerts page has no text filter.', { hint: 'The field "Filter by rule name or labels" sits beside the state filter.' });
   await field.fill(text);
-  await h.until(async () => (new URL(page.url()).searchParams.get('search') || '') === text, h.WAIT.element);
-  await h.ready(page);
+  await h.until(async () => (new URL(page.url()).searchParams.get('search') || '') === text, h.wait(this));
+  await h.ready(page, h.wait(this, 'page'));
 });
 
 /**
@@ -189,13 +189,13 @@ When(/^I filter the alerts by "((?:[^"\\]|\\.)*)"$/, async function (raw) {
  */
 When('I open the alert {string}', async function (name) {
   await onAlerts(this);
-  await h.openItem(this.page, name, 'alert');
+  await h.openItem(this.page, name, 'alert', this);
 });
 
 /** The opened alert's panel text, or a friendly error when it is closed. */
 async function openedPanel(world, name) {
   await onAlerts(world);
-  const item = await h.accordionItem(world.page, name, 'alert');
+  const item = await h.accordionItem(world.page, name, 'alert', world);
   if (!item.open) throw h.friendly({ message: `The alert "${name}" is closed, so its details are not shown.`, hint: `Open it first: When I open the alert "${name}"` });
   return item.panel;
 }
